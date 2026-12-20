@@ -47,6 +47,16 @@ svg{width:100%;height:auto;display:block}
 .note{color:var(--sub);font-size:.82rem}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 16px;border-radius:99px;display:none;z-index:9;white-space:nowrap}
+.ai{margin-top:12px;border:2px dashed var(--acc);border-radius:14px;padding:10px 12px;background:#fffaf3}
+.ai summary{cursor:pointer;font-weight:700}
+.ai .steps{padding-left:1.3em;margin:10px 0 0}
+.ai .steps li{margin-bottom:10px}
+.ai label{font-size:.88rem;color:var(--sub)}
+.ai textarea{width:100%;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:.92rem}
+a.btn{display:inline-block;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:.9rem;text-decoration:none}
+.src{margin:6px 0 0;padding-left:1.2em;font-size:.85rem}
+.src a{color:#3b82c4;word-break:break-all}
+.err{color:#c0392b}
 footer{text-align:center;color:var(--sub);font-size:.8rem;margin-top:26px}
 </style>
 </head>
@@ -61,6 +71,23 @@ footer{text-align:center;color:var(--sub);font-size:.8rem;margin-top:26px}
   <h2>① 見本から始める（または自分で入れる）</h2>
   <div class="samples" id="samples"></div>
   <p class="note">見本の名前・金額はすべて架空です。入れた内容はこのブラウザの中だけに保存されます。</p>
+  <details class="ai" id="aiBox">
+    <summary>🔎 AIに調べてもらう（言葉で入れるだけ）</summary>
+    <ol class="steps">
+      <li><label for="aiWhat">比べたいものを言葉で</label>
+        <textarea id="aiWhat" rows="2" placeholder="例：動画配信サービス3社のプラン。家族4人で週末に見る"></textarea>
+        <div class="btns"><button class="main" id="aiMake">調べてもらう文をコピー</button>
+          <a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Claudeを開く</a>
+          <a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">Geminiを開く</a>
+          <a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPTを開く</a></div>
+        <p class="note">コピーした文を Claude・Gemini・ChatGPT のどれかに貼って送ります（Web検索がオンのとき、ネットで調べてくれます）。</p></li>
+      <li><label for="aiBack">AIの返事をまるごと貼る</label>
+        <textarea id="aiBack" rows="3" placeholder="返事をそのまま貼りつけ"></textarea>
+        <div class="btns"><button class="main" id="aiLoad">プランに入れる</button></div></li>
+    </ol>
+    <div id="aiMsg"></div>
+    <p class="note">APIキーも追加の料金もいりません。値段はAIの調べた結果なので、決める前に出典のページで確かめてください。</p>
+  </details>
 </section>
 
 <section class="panel">
@@ -252,6 +279,53 @@ $("copyBtn").onclick=()=>{
   const t=`【プランくらべ】${state.unit==="month"?"月に":"年に"}${state.n}回使う場合\n${lines.join("\n")}\n→ ${$("verdict").textContent}\n分かれ目：${[...$("ranges").querySelectorAll("li")].map(li=>li.textContent).join("／")}`;
   navigator.clipboard.writeText(t).then(()=>toast("コピーしました"),()=>prompt("コピーしてください",t));
 };
+// ── AIに調べてもらう（文を作る→返事を貼り戻す。APIは使わない）
+$("aiMake").onclick=()=>{
+  const what=$("aiWhat").value.trim();
+  if(!what){ toast("比べたいものを入れてね"); $("aiWhat").focus(); return; }
+  const t=`次の料金プランを、ネットで最新の公式情報を調べて比べてください。
+比べたいもの：${what}
+
+ルール
+- 候補は2〜4個。日本で使える、いまの料金（税込・円）で
+- 使い方に合いそうな「年に何回」または「月に何回」使うかも見積もる
+- 公式ページのURLを出典としてつける。分からない数字は推測せず0にして、noteに「不明」と書く
+- 最後に、下の形のJSONだけをコードブロックで出す（説明はその前に短く）
+
+形：
+\`\`\`json
+{"unit":"month","n":4,"reason":"おすすめと理由を1〜2文",
+ "plans":[
+  {"name":"プラン名","pay":"month","fee":990,"init":0,"inc":"","over":0,"note":"補足","url":"https://..."}
+ ]}
+\`\`\`
+項目の意味：unit＝"month"（月に何回）か"year"（年に何回）、n＝使う回数、pay＝基本料が"month"月額／"year"年額／"none"なし（使った分だけ）、fee＝基本料（円）、init＝初期費用（円）、inc＝基本料に含まれる回数（何回でもなら""）、over＝含まれる回数をこえたら1回いくら（payが"none"なら1回の料金）`;
+  navigator.clipboard.writeText(t).then(()=>toast("コピーしました。AIに貼って送ってね"),()=>prompt("コピーしてください",t));
+};
+$("aiLoad").onclick=()=>{
+  const raw=$("aiBack").value, msg=$("aiMsg");
+  let data=null;
+  const blocks=[...raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map(m=>m[1]);
+  const s=raw.indexOf("{"), e=raw.lastIndexOf("}");
+  if(s>=0&&e>s) blocks.push(raw.slice(s,e+1));
+  for(const b of blocks){ try{ const d=JSON.parse(b.trim()); if(d&&Array.isArray(d.plans)){data=d;break;} }catch(_){} }
+  if(!data){ msg.innerHTML=`<p class="err">返事の中に決まった形（JSON）が見つかりませんでした。AIに「最後のJSONだけもう一度出して」と頼んで、それを貼ってください。</p>`; return; }
+  const pick=v=>(v===""||v===null||v===undefined)?"":num(v);
+  const plans=data.plans.slice(0,4).map((p,i)=>({
+    name:String(p.name||"プラン"+"ABCD"[i]).slice(0,40),
+    pay:["month","year","none"].includes(p.pay)?p.pay:"month",
+    fee:num(p.fee), init:num(p.init), inc:pick(p.inc), over:num(p.over),
+    note:String(p.note||"").slice(0,120), url:/^https?:\/\//.test(p.url||"")?String(p.url):""
+  }));
+  if(plans.length<2){ msg.innerHTML=`<p class="err">プランが2つ以上ありませんでした。</p>`; return; }
+  const unit=data.unit==="year"?"year":"month";
+  const n=Math.max(0,Math.round(num(data.n)))||(unit==="month"?4:12);
+  state={unit,n,plans}; renderAll();
+  msg.innerHTML=(data.reason?`<p>💬 AIのおすすめ：${esc(String(data.reason).slice(0,200))}</p>`:"")+
+    `<p class="note">出典（値段は決める前にここで確かめてください）</p><ul class="src">${plans.map(p=>`<li>${esc(p.name)}${p.note?`：${esc(p.note)}`:""}${p.url?` <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a>`:""}</li>`).join("")}</ul>`;
+  toast("プランを入れました"); $("verdict").scrollIntoView({behavior:"smooth",block:"center"});
+};
+
 function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",1800)}
 function renderAll(){renderUse();renderPlans();renderResults();}
 renderSamples(); renderAll();
