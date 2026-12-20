@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>プランくらべくん</title>
+<meta name="description" content="料金プランを並べて、年に何回使うかを選ぶと、1回あたりの値段とおすすめが分かります。">
+<style>
+:root{--bg:#fff8ef;--panel:#fff;--line:#eadcc8;--ink:#2d2a26;--sub:#7a6f62;--acc:#ff8a3d;--good:#1f9d6b;--c0:#ff8a3d;--c1:#3b82c4;--c2:#9b59b6;--c3:#1f9d6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;line-height:1.6}
+main{max-width:920px;margin:0 auto;padding:18px 14px 40px}
+header{display:flex;gap:12px;align-items:center}
+.mascot{font-size:2.6rem;line-height:1}
+header h1{margin:0;font-size:1.5rem}
+header p{margin:0;color:var(--sub);font-size:.9rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-top:14px}
+h2{margin:0 0 10px;font-size:1.1rem}
+.samples{display:flex;flex-wrap:wrap;gap:6px}
+button{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font:inherit;font-size:.9rem;cursor:pointer}
+button:hover{background:#fff1e2}
+button.main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.use{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.use .num{font-size:2rem;font-weight:800;color:var(--acc);min-width:3ch;text-align:right;font-variant-numeric:tabular-nums}
+.use input[type=range]{flex:1;min-width:180px;accent-color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+.seg button.on{background:var(--acc);color:#fff;font-weight:700}
+.plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.plan{border:2px solid var(--line);border-radius:14px;padding:12px;position:relative;background:#fffdf9}
+.plan.best{border-color:var(--good);box-shadow:0 0 0 3px #d6f3e6}
+.plan .badge{position:absolute;top:-11px;right:10px;background:var(--good);color:#fff;font-size:.78rem;font-weight:700;padding:1px 10px;border-radius:99px}
+.plan .dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.plan input,.plan select{width:100%;background:#fff;border:1px solid var(--line);border-radius:8px;padding:5px 7px;font:inherit;font-size:.92rem;color:var(--ink)}
+.plan input.pname{font-weight:700;font-size:1rem;width:calc(100% - 50px)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.plan label{font-size:.75rem;color:var(--sub);display:block}
+.res{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.res .per{font-size:1.5rem;font-weight:800}
+.res .tot{color:var(--sub);font-size:.88rem}
+.del{position:absolute;top:10px;right:10px;padding:2px 8px;font-size:.8rem}
+.verdict{font-size:1.05rem}
+.verdict b{color:var(--good)}
+.ranges{margin:8px 0 0;padding-left:1.2em}
+.ranges li{margin:2px 0}
+svg{width:100%;height:auto;display:block}
+.note{color:var(--sub);font-size:.82rem}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 16px;border-radius:99px;display:none;z-index:9;white-space:nowrap}
+footer{text-align:center;color:var(--sub);font-size:.8rem;margin-top:26px}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="mascot">🧮</div>
+  <div><h1>プランくらべくん</h1><p>そのプラン、1回あたりいくら？ 使う回数で「お得」は入れかわります。</p></div>
+</header>
+
+<section class="panel">
+  <h2>① 見本から始める（または自分で入れる）</h2>
+  <div class="samples" id="samples"></div>
+  <p class="note">見本の名前・金額はすべて架空です。入れた内容はこのブラウザの中だけに保存されます。</p>
+</section>
+
+<section class="panel">
+  <h2>② どれくらい使う？</h2>
+  <div class="use">
+    <span class="seg" id="unitSeg"><button data-u="year">年に</button><button data-u="month">月に</button></span>
+    <span class="num" id="useNum">12</span><span>回</span>
+    <input type="range" id="useRange" min="0" max="60" value="12">
+  </div>
+  <p class="note" id="useNote"></p>
+</section>
+
+<section class="panel">
+  <h2>③ プランをならべる</h2>
+  <div class="plans" id="plans"></div>
+  <div class="btns"><button id="addBtn">＋ プランを足す（4つまで）</button></div>
+</section>
+
+<section class="panel">
+  <h2>④ くらべた結果</h2>
+  <div class="verdict" id="verdict"></div>
+  <h2 style="margin-top:14px">回数でお得が入れかわる「分かれ目」</h2>
+  <ul class="ranges" id="ranges"></ul>
+  <div id="chart" style="margin-top:10px"></div>
+  <div class="btns"><button class="main" id="copyBtn">結果をコピー</button></div>
+</section>
+
+<footer>© 2026 理科室にいるけど</footer>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const COLORS=["var(--c0)","var(--c1)","var(--c2)","var(--c3)"];
+const HEX=["#ff8a3d","#3b82c4","#9b59b6","#1f9d6b"];
+// pay: month=月額 / year=年額 / none=基本料なし。inc=基本料に含まれる回数（1か月or1年あたり、空=何回でも）。over=1回ごとの料金（含まれる回数をこえた分）
+const SAMPLES={
+  "サイト掲載プラン":{unit:"year",n:12,plans:[
+    {name:"ライト",pay:"month",fee:3000,init:0,inc:2,over:1500},
+    {name:"スタンダード",pay:"month",fee:8000,init:5000,inc:10,over:800},
+    {name:"1回ずつ",pay:"none",fee:0,init:0,inc:"",over:2500}]},
+  "スポーツジム":{unit:"month",n:6,plans:[
+    {name:"都度払い",pay:"none",fee:0,init:0,inc:"",over:1100},
+    {name:"月会費",pay:"month",fee:7700,init:3300,inc:"",over:0},
+    {name:"回数券（月4回）",pay:"month",fee:3800,init:0,inc:4,over:1000}]},
+  "動画・音楽サブスク":{unit:"month",n:8,plans:[
+    {name:"月払い",pay:"month",fee:990,init:0,inc:"",over:0},
+    {name:"年払い",pay:"year",fee:9800,init:0,inc:"",over:0},
+    {name:"1本ずつレンタル",pay:"none",fee:0,init:0,inc:"",over:330}]},
+  "会議室を借りる":{unit:"year",n:10,plans:[
+    {name:"1回貸し",pay:"none",fee:0,init:0,inc:"",over:4000},
+    {name:"年間会員",pay:"year",fee:20000,init:0,inc:"",over:1500},
+    {name:"月額プラン",pay:"month",fee:5000,init:0,inc:2,over:2000}]}
+};
+let state=load()||clone(SAMPLES["サイト掲載プラン"]);
+function clone(o){return JSON.parse(JSON.stringify(o))}
+function load(){try{return JSON.parse(localStorage.getItem("plan-kurabe"))}catch(e){return null}}
+function save(){localStorage.setItem("plan-kurabe",JSON.stringify(state))}
+const yen=v=>Math.round(v).toLocaleString("ja-JP")+"円";
+const num=v=>{const x=parseFloat(String(v).replace(/[,，円]/g,""));return isFinite(x)&&x>=0?x:0};
+
+// 年に n 回使うときの1年の合計
+function yearCost(p,n){
+  const periods=p.pay==="month"?12:1;
+  const base=p.pay==="none"?0:num(p.fee)*periods;
+  let over=0;
+  if(p.pay==="none") over=n*num(p.over);           // 使った分だけ
+  else if(String(p.inc??"").trim()!==""){           // 回数に上限あり（空なら何回でも＝追加なし）
+    // 使う回数を期間ごとに均等にならす（月の場合は 年n回÷12）
+    const perPeriod=n/periods, incl=num(p.inc);
+    over=Math.max(0,perPeriod-incl)*periods*num(p.over);
+  }
+  return num(p.init)+base+over;
+}
+const yearN=()=>state.unit==="month"?state.n*12:state.n;
+
+function renderSamples(){
+  $("samples").innerHTML=Object.keys(SAMPLES).map(k=>`<button data-k="${k}">${k}</button>`).join("")+`<button data-k="">まっさらにする</button>`;
+  $("samples").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k;
+    state=k?clone(SAMPLES[k]):{unit:"year",n:12,plans:[{name:"プランA",pay:"month",fee:"",init:"",inc:"",over:""},{name:"プランB",pay:"year",fee:"",init:"",inc:"",over:""}]};
+    renderAll(); toast(k?k+"の見本を入れました":"まっさらにしました");
+  });
+}
+function renderUse(){
+  $("unitSeg").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.u===state.unit));
+  const max=state.unit==="month"?31:120; $("useRange").max=max;
+  if(state.n>max) state.n=max;
+  $("useRange").value=state.n; $("useNum").textContent=state.n;
+  $("useNote").textContent=state.unit==="month"?`1年にすると ${state.n*12}回。初期費用もふくめて「1年でいくら」でくらべます。`:`初期費用もふくめて「1年でいくら」でくらべます。`;
+}
+function planHTML(p,i){
+  return `<div class="plan" id="plan${i}">
+   ${state.plans.length>2?`<button class="del" data-i="${i}" title="消す">✕</button>`:""}
+   <div><span class="dot" style="background:${COLORS[i]}"></span><input class="pname" data-f="name" data-i="${i}" value="${esc(p.name)}" placeholder="プランの名前"></div>
+   <div class="row">
+    <div><label>基本料</label><select data-f="pay" data-i="${i}">
+      <option value="month"${p.pay==="month"?" selected":""}>月額</option>
+      <option value="year"${p.pay==="year"?" selected":""}>年額</option>
+      <option value="none"${p.pay==="none"?" selected":""}>なし（使った分だけ）</option></select></div>
+    <div><label>基本料の金額（円）</label><input inputmode="numeric" data-f="fee" data-i="${i}" value="${p.fee}" ${p.pay==="none"?"disabled":""}></div>
+    <div><label>含まれる回数（空＝何回でも）</label><input inputmode="numeric" data-f="inc" data-i="${i}" value="${p.inc}" placeholder="${p.pay==="year"?"1年に":"1か月に"}" ${p.pay==="none"?"disabled":""}></div>
+    <div><label>${p.pay==="none"?"1回の料金（円）":"こえたら1回（円）"}</label><input inputmode="numeric" data-f="over" data-i="${i}" value="${p.over}"></div>
+    <div><label>初期費用（円）</label><input inputmode="numeric" data-f="init" data-i="${i}" value="${p.init}"></div>
+   </div>
+   <div class="res" id="res${i}"></div>
+  </div>`;
+}
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function renderPlans(){
+  $("plans").innerHTML=state.plans.map(planHTML).join("");
+  $("plans").querySelectorAll("input,select").forEach(el=>{
+    const ev=el.tagName==="SELECT"?"change":"input";
+    el.addEventListener(ev,()=>{
+      const p=state.plans[el.dataset.i]; p[el.dataset.f]=el.value;
+      if(el.dataset.f==="pay"){ renderPlans(); }
+      renderResults();
+    });
+  });
+  $("plans").querySelectorAll(".del").forEach(b=>b.onclick=()=>{state.plans.splice(+b.dataset.i,1);renderAll();});
+  $("addBtn").disabled=state.plans.length>=4;
+}
+function cheapest(n){
+  let best=-1,bv=Infinity;
+  state.plans.forEach((p,i)=>{const v=yearCost(p,n); if(v<bv-0.5){bv=v;best=i}});
+  return best;
+}
+function renderResults(){
+  save();
+  const n=yearN(), costs=state.plans.map(p=>yearCost(p,n)), best=cheapest(n);
+  state.plans.forEach((p,i)=>{
+    const el=$("plan"+i); if(!el) return;
+    el.classList.toggle("best",i===best);
+    el.querySelector(".badge")?.remove();
+    if(i===best) el.insertAdjacentHTML("afterbegin",`<span class="badge">いちばんお得</span>`);
+    $("res"+i).innerHTML=`<div class="per">${n>0?"1回 "+yen(costs[i]/n):"—"}</div><div class="tot">1年で ${yen(costs[i])}${state.unit==="month"?`（月あたり ${yen(costs[i]/12)}）`:""}</div>`;
+  });
+  const nm=i=>esc(state.plans[i].name||"プラン"+(i+1));
+  if(best<0){$("verdict").textContent="金額を入れてください";}
+  else{
+    const sorted=costs.map((v,i)=>[v,i]).sort((a,b)=>a[0]-b[0]);
+    const diff=sorted.length>1?sorted[1][0]-sorted[0][0]:0;
+    $("verdict").innerHTML=`${state.unit==="month"?"月に":"年に"}${state.n}回なら <b>${nm(best)}</b> がいちばんお得。${n>0?`1回あたり ${yen(costs[best]/n)}。`:""}${diff>0?`2番めの${nm(sorted[1][1])}より 1年で ${yen(diff)} 安い。`:""}`;
+  }
+  // 分かれ目
+  const max=state.unit==="month"?31:120, segs=[];
+  for(let k=0;k<=max;k++){
+    const b=cheapest(state.unit==="month"?k*12:k);
+    if(!segs.length||segs[segs.length-1].b!==b) segs.push({b,from:k,to:k}); else segs[segs.length-1].to=k;
+  }
+  const u=state.unit==="month"?"月に":"年に";
+  $("ranges").innerHTML=segs.map(s=>`<li>${u}${s.from}${s.to>s.from?(s.to===max?"回以上":"〜"+s.to+"回"):"回"}：<b style="color:${HEX[s.b]||"inherit"}">${s.b<0?"—":nm(s.b)}</b></li>`).join("")+(segs.length===1?`<li class="note">この範囲では、ずっと同じプランがお得です。</li>`:"");
+  renderChart(max);
+}
+function renderChart(max){
+  const W=640,H=260,L=64,R=12,T=12,B=34;
+  const xs=k=>L+(W-L-R)*k/max;
+  const ns=k=>state.unit==="month"?k*12:k;
+  let top=0; state.plans.forEach(p=>{for(let k=0;k<=max;k++) top=Math.max(top,yearCost(p,ns(k)))});
+  top=top||1; const step=niceStep(top/4); top=Math.ceil(top/step)*step;
+  const ys=v=>T+(H-T-B)*(1-v/top);
+  let g="";
+  for(let v=0;v<=top+0.1;v+=step) g+=`<line x1="${L}" x2="${W-R}" y1="${ys(v)}" y2="${ys(v)}" stroke="#eadcc8"/><text x="${L-6}" y="${ys(v)+4}" text-anchor="end" font-size="11" fill="#7a6f62">${short(v)}</text>`;
+  const xstep=max>60?20:max>20?5:1;
+  for(let k=0;k<=max;k+=xstep) g+=`<text x="${xs(k)}" y="${H-B+16}" text-anchor="middle" font-size="11" fill="#7a6f62">${k}</text>`;
+  g+=`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle" font-size="11" fill="#7a6f62">${state.unit==="month"?"月に使う回数":"年に使う回数"}</text>`;
+  state.plans.forEach((p,i)=>{
+    let d=""; for(let k=0;k<=max;k++) d+=(k?"L":"M")+xs(k).toFixed(1)+","+ys(yearCost(p,ns(k))).toFixed(1);
+    g+=`<path d="${d}" fill="none" stroke="${HEX[i]}" stroke-width="2.5"/>`;
+  });
+  const cx=xs(state.n);
+  g+=`<line x1="${cx}" x2="${cx}" y1="${T}" y2="${H-B}" stroke="#2d2a26" stroke-dasharray="4 3"/><text x="${cx+4}" y="${T+12}" font-size="11" fill="#2d2a26">いま</text>`;
+  const leg=state.plans.map((p,i)=>`<span style="margin-right:12px"><span class="dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${HEX[i]}"></span> ${esc(p.name)}</span>`).join("");
+  $("chart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="使う回数と1年の合計のグラフ">${g}</svg><div class="note">${leg}<br>たて：1年の合計（初期費用こみ）。線がいちばん下のプランがお得。</div>`;
+}
+function niceStep(x){const p=Math.pow(10,Math.floor(Math.log10(x||1)));for(const m of [1,2,5,10]) if(m*p>=x) return m*p;return 10*p}
+function short(v){return v>=10000?(v/10000).toLocaleString("ja-JP",{maximumFractionDigits:1})+"万":v.toLocaleString("ja-JP")}
+
+$("useRange").oninput=e=>{state.n=+e.target.value;$("useNum").textContent=state.n;renderUse();renderResults();};
+$("unitSeg").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  if(state.unit===b.dataset.u) return;
+  state.n=b.dataset.u==="month"?Math.max(1,Math.round(state.n/12)):state.n*12;
+  state.unit=b.dataset.u; renderUse(); renderResults();
+});
+$("addBtn").onclick=()=>{ if(state.plans.length>=4) return; state.plans.push({name:"プラン"+"ABCD"[state.plans.length],pay:"month",fee:"",init:"",inc:"",over:""}); renderPlans(); renderResults(); };
+$("copyBtn").onclick=()=>{
+  const n=yearN();
+  const lines=state.plans.map(p=>{const c=yearCost(p,n);return `・${p.name}：1年 ${yen(c)}${n?`／1回 ${yen(c/n)}`:""}`});
+  const t=`【プランくらべ】${state.unit==="month"?"月に":"年に"}${state.n}回使う場合\n${lines.join("\n")}\n→ ${$("verdict").textContent}\n分かれ目：${[...$("ranges").querySelectorAll("li")].map(li=>li.textContent).join("／")}`;
+  navigator.clipboard.writeText(t).then(()=>toast("コピーしました"),()=>prompt("コピーしてください",t));
+};
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",1800)}
+function renderAll(){renderUse();renderPlans();renderResults();}
+renderSamples(); renderAll();
+</script>
+</body>
+</html>
